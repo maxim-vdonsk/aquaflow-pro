@@ -12,11 +12,13 @@ import { formatPrice } from "@/lib/utils";
 
 export function FakeCheckout({
   orderId,
+  draftToken,
   paymentId,
   totalCents,
   initialStatus,
 }: {
-  orderId: string;
+  orderId: string | null;
+  draftToken?: string;
   paymentId: string;
   totalCents: number;
   initialStatus: string;
@@ -41,12 +43,16 @@ export function FakeCheckout({
             status: event === "payment.succeeded" ? "succeeded" : "canceled",
             paid: event === "payment.succeeded",
             amount: { value: (totalCents / 100).toFixed(2), currency: "RUB" },
-            metadata: { order_id: orderId },
+            metadata: draftToken
+              ? { source: "maxapp", draft: draftToken }
+              : { order_id: orderId },
           },
         }),
       });
       if (!res.ok) throw new Error(`webhook → HTTP ${res.status}`);
-      router.push(`/pay/result?order_id=${orderId}`);
+      router.push(
+        draftToken ? `/maxapp?paid=${draftToken}` : `/pay/result?order_id=${orderId}`
+      );
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка соединения");
@@ -68,7 +74,9 @@ export function FakeCheckout({
         </div>
 
         <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[rgba(255,255,255,0.03)] p-6">
-          <p className="text-sm text-[var(--color-muted-foreground)]">Заказ №{orderId.slice(0, 8)}</p>
+          <p className="text-sm text-[var(--color-muted-foreground)]">
+            {orderId ? `Заказ №${orderId.slice(0, 8)}` : "Оплата заказа из мини-приложения MAX"}
+          </p>
           <p className="mt-1 font-heading text-3xl font-bold grad-text">{formatPrice(totalCents)}</p>
 
           <div className="mt-6 space-y-3">

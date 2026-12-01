@@ -16,10 +16,26 @@ export interface CheckoutPayload {
   consent: boolean;
 }
 
-export interface DoneOrder {
+export interface PaymentItem {
+  name: string;
+  quantity: number;
+  priceRub: number;
+}
+
+// Server answer of /api/maxapp/order-draft — everything the payment screen
+// needs before the order exists.
+export interface PaymentInfo {
+  draftToken: string;
+  amountCents: number;
+  deliveryDate: string; // YYYY-MM-DD
+  items: PaymentItem[];
+  confirmationUrl: string | null;
+}
+
+// Order created by the webhook after a successful payment.
+export interface PaidOrder {
   orderId: string;
-  demo: boolean;
   total: number; // cents
   deliveryDate: string; // YYYY-MM-DD
-  items: OrderLine[];
+  items: PaymentItem[];
 }

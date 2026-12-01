@@ -8,6 +8,7 @@
 import { NextResponse } from "next/server";
 import { createOrder } from "@/app/actions/order";
 import { validateMaxInitData } from "@/lib/max-init-data";
+import { isDeliveryDateAllowed } from "@/lib/maxapp-dates";
 
 export const runtime = "nodejs";
 
@@ -68,6 +69,17 @@ export async function POST(request: Request) {
     };
   });
 
+  const scheduledAt = asString(body.scheduledAt).trim();
+  if (!isDeliveryDateAllowed(scheduledAt)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        message: "Выбранная дата доставки недоступна. Пожалуйста, выберите другую дату.",
+      },
+      { status: 400 }
+    );
+  }
+
   const comment = asString(body.comment).trim();
   const sourceNote =
     source === "max"
@@ -82,7 +94,7 @@ export async function POST(request: Request) {
   const floor = asString(body.floor);
   if (apartment) formData.set("apartment", apartment);
   if (floor) formData.set("floor", floor);
-  formData.set("scheduledAt", asString(body.scheduledAt));
+  formData.set("scheduledAt", scheduledAt);
   formData.set("comment", [comment, sourceNote].filter(Boolean).join("\n"));
   formData.set("consent", body.consent === true || body.consent === "1" ? "1" : "0");
   formData.set("items", JSON.stringify(cartLines));

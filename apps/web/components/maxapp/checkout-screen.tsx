@@ -3,31 +3,17 @@
 import * as React from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { formatRub } from "@/lib/maxapp";
+import {
+  deliveryDateOptions,
+  earliestDeliveryDate,
+  type DeliveryDateOption,
+} from "@/lib/maxapp-dates";
 import type { CheckoutPayload, OrderLine } from "./types";
 
 const inputClass =
   "h-12 w-full rounded-xl border border-[#DCE7F4] bg-white px-3 text-[15px] text-[#0B1B33] outline-none placeholder:text-[#9AA7B8] focus:border-[#0068D0]";
 
-function isoDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function addDays(base: Date, days: number): Date {
-  const next = new Date(base);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
-type DateChoice = "today" | "tomorrow" | "custom";
-
-const DATE_OPTIONS: ReadonlyArray<{ value: DateChoice; label: string }> = [
-  { value: "today", label: "Сегодня" },
-  { value: "tomorrow", label: "Завтра" },
-  { value: "custom", label: "Другая дата" },
-];
+type DateChoice = DeliveryDateOption["value"];
 
 export function CheckoutScreen({
   lines,
@@ -36,6 +22,8 @@ export function CheckoutScreen({
   canShareContact,
   placing,
   serverError,
+  paymentsEnabled,
+  supportPhone,
   onBack,
   onPlaceOrder,
 }: {
@@ -45,6 +33,8 @@ export function CheckoutScreen({
   canShareContact: boolean;
   placing: boolean;
   serverError: string | null;
+  paymentsEnabled: boolean;
+  supportPhone: string;
   onBack: () => void;
   onPlaceOrder: (payload: CheckoutPayload) => void;
 }) {
@@ -54,14 +44,15 @@ export function CheckoutScreen({
   const [apartment, setApartment] = React.useState("");
   const [floor, setFloor] = React.useState("");
   const [comment, setComment] = React.useState("");
-  const [dateChoice, setDateChoice] = React.useState<DateChoice>("tomorrow");
+  const dateOptions = React.useMemo(() => deliveryDateOptions(), []);
+  const minDate = React.useMemo(() => earliestDeliveryDate(), []);
+  const [dateChoice, setDateChoice] = React.useState<DateChoice>(
+    () => dateOptions[0]?.value ?? "custom"
+  );
   const [customDate, setCustomDate] = React.useState("");
   const [consent, setConsent] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [contactError, setContactError] = React.useState<string | null>(null);
-
-  const today = React.useMemo(() => isoDate(new Date()), []);
-  const tomorrow = React.useMemo(() => isoDate(addDays(new Date(), 1)), []);
 
   // The bridge profile arrives a moment after mount — fill the name once.
   React.useEffect(() => {
@@ -69,7 +60,9 @@ export function CheckoutScreen({
   }, [initialName]);
 
   const scheduledAt =
-    dateChoice === "today" ? today : dateChoice === "tomorrow" ? tomorrow : customDate;
+    dateChoice === "custom"
+      ? customDate
+      : dateOptions.find((option) => option.value === dateChoice)?.iso ?? "";
 
   const shareContact = async () => {
     const webApp = window.WebApp;
@@ -86,6 +79,14 @@ export function CheckoutScreen({
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (placing) return;
+    if (!paymentsEnabled) {
+      setError(
+        supportPhone
+          ? `Онлайн-оплата временно недоступна, заказ пока нельзя оформить. Позвоните нам: ${supportPhone}`
+          : "Онлайн-оплата временно недоступна, заказ пока нельзя оформить."
+      );
+      return;
+    }
     if (!consent) {
       setError("Отметьте согласие на обработку персональных данных");
       return;
@@ -136,6 +137,13 @@ export function CheckoutScreen({
       </header>
 
       <form onSubmit={submit} className="flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" noValidate>
+        {!paymentsEnabled && (
+          <p className="mb-3 rounded-xl bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
+            Онлайн-оплата временно недоступна, заказ пока нельзя оформить.
+            {supportPhone ? ` Позвоните нам: ${supportPhone}` : ""}
+          </p>
+        )}
+
         <div className="rounded-[20px] bg-white p-4 shadow-[0_6px_24px_rgba(10,38,70,0.08)]">
           <h2 className="text-sm font-bold text-[#0B1B33]">Получатель</h2>
           <label className="mt-3 block text-xs font-semibold text-[#5E6B7D]" htmlFor="ma-name">
@@ -217,8 +225,8 @@ export function CheckoutScreen({
           </div>
 
           <p className="mt-4 text-xs font-semibold text-[#5E6B7D]">Дата доставки</p>
-          <div className="mt-1 flex gap-2">
-            {DATE_OPTIONS.map((option) => {
+          <div className="mt-1 flex flex-col gap-2">
+            {dateOptions.map((option) => {
               const active = dateChoice === option.value;
               return (
                 <button
@@ -226,7 +234,7 @@ export function CheckoutScreen({
                   type="button"
                   onClick={() => setDateChoice(option.value)}
                   aria-pressed={active}
-                  className={`h-11 flex-1 rounded-xl border text-sm font-semibold ${
+                  className={`h-11 w-full rounded-xl border px-3 text-sm font-semibold ${
                     active
                       ? "border-[#0068D0] bg-[#0068D0] text-white"
                       : "border-[#DCE7F4] bg-white text-[#0B1B33]"
@@ -241,7 +249,7 @@ export function CheckoutScreen({
             <input
               type="date"
               value={customDate}
-              min={today}
+              min={minDate}
               onChange={(event) => setCustomDate(event.target.value)}
               aria-label="Дата доставки"
               className={`${inputClass} mt-2`}
@@ -316,14 +324,14 @@ export function CheckoutScreen({
 
         <button
           type="submit"
-          disabled={placing}
+          disabled={placing || !paymentsEnabled}
           className="mt-4 flex h-13 min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0068D0] text-base font-bold text-white disabled:bg-[#8FB4DC]"
         >
           {placing && <Loader2 className="h-5 w-5 animate-spin" />}
-          {placing ? "Отправляем…" : "Подтвердить заказ"}
+          {placing ? "Переходим к оплате…" : `Перейти к оплате · ${formatRub(total)}`}
         </button>
         <p className="mt-2 text-center text-xs text-[#8A97A8]">
-          Оплата при получении или онлайн на следующем шаге
+          Заказ будет принят после успешной оплаты
         </p>
       </form>
     </>

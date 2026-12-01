@@ -4,17 +4,26 @@ import * as React from "react";
 import type { MaxAppProduct } from "@/lib/maxapp";
 import { CatalogScreen } from "./catalog-screen";
 import { CheckoutScreen } from "./checkout-screen";
+import { PaymentScreen } from "./payment-screen";
 import { DoneScreen } from "./done-screen";
-import type { CheckoutPayload, DoneOrder, OrderLine } from "./types";
+import type {
+  CheckoutPayload,
+  OrderLine,
+  PaidOrder,
+  PaymentInfo,
+  PaymentItem,
+} from "./types";
 
-type Step = "catalog" | "checkout" | "done";
+type Step = "catalog" | "checkout" | "payment" | "done";
 
 export function MaxApp({
   products,
   paymentsEnabled,
+  supportPhone,
 }: {
   products: MaxAppProduct[];
   paymentsEnabled: boolean;
+  supportPhone: string;
 }) {
   const [step, setStep] = React.useState<Step>("catalog");
   const [qty, setQty] = React.useState<Record<string, number>>({});
@@ -23,10 +32,11 @@ export function MaxApp({
   const [firstName, setFirstName] = React.useState("");
   const [placing, setPlacing] = React.useState(false);
   const [serverError, setServerError] = React.useState<string | null>(null);
-  const [order, setOrder] = React.useState<DoneOrder | null>(null);
+  const [payment, setPayment] = React.useState<PaymentInfo | null>(null);
+  const [order, setOrder] = React.useState<PaidOrder | null>(null);
 
   // The bridge script may load after hydration — poll it briefly, then give up
-  // and stay in browser mode (no initData → order allowed like the site).
+  // and stay in browser mode (no initData → ordering allowed like the site).
   React.useEffect(() => {
     let cancelled = false;
     let attempts = 0;
@@ -50,6 +60,22 @@ export function MaxApp({
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Return from the YooKassa checkout (?paid=<draftToken>): resume on the
+  // payment screen, which polls until the webhook has created the order.
+  React.useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("paid");
+    if (!token) return;
+    window.history.replaceState({}, "", "/maxapp");
+    setPayment({
+      draftToken: token,
+      amountCents: 0,
+      deliveryDate: "",
+      items: [],
+      confirmationUrl: null,
+    });
+    setStep("payment");
   }, []);
 
   // Native MAX back button: only on the checkout screen.
@@ -95,13 +121,15 @@ export function MaxApp({
     window.scrollTo(0, 0);
   };
 
+  // Step 1: create a draft + payment. No order exists until the payment
+  // succeeds (the YooKassa webhook creates it).
   const placeOrder = React.useCallback(
     async (payload: CheckoutPayload) => {
       if (placing) return;
       setPlacing(true);
       setServerError(null);
       try {
-        const response = await fetch("/api/maxapp/order", {
+        const response = await fetch("/api/maxapp/order-draft", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -116,24 +144,25 @@ export function MaxApp({
         const data = (await response.json()) as {
           ok?: boolean;
           message?: string;
-          orderId?: string;
-          demo?: boolean;
+          draftToken?: string;
+          amountCents?: number;
+          confirmationUrl?: string | null;
+          items?: PaymentItem[];
         };
-        if (!response.ok || !data.ok || !data.orderId) {
+        if (!response.ok || !data.ok || !data.draftToken) {
           setServerError(
-            data.message ?? "Не удалось создать заказ. Попробуйте ещё раз."
+            data.message ?? "Не удалось перейти к оплате. Попробуйте ещё раз."
           );
           return;
         }
-        setOrder({
-          orderId: data.orderId,
-          demo: Boolean(data.demo),
-          total,
+        setPayment({
+          draftToken: data.draftToken,
+          amountCents: data.amountCents ?? total,
           deliveryDate: payload.scheduledAt,
-          items: lines,
+          items: data.items ?? [],
+          confirmationUrl: data.confirmationUrl ?? null,
         });
-        setQty({});
-        setStep("done");
+        setStep("payment");
         window.scrollTo(0, 0);
       } catch {
         setServerError("Нет связи с сервером. Проверьте интернет и попробуйте снова.");
@@ -144,8 +173,16 @@ export function MaxApp({
     [initData, lines, placing, total]
   );
 
+  const handlePaid = React.useCallback((paid: PaidOrder) => {
+    setOrder(paid);
+    setQty({});
+    setStep("done");
+    window.scrollTo(0, 0);
+  }, []);
+
   const goHome = () => {
     setOrder(null);
+    setPayment(null);
     setServerError(null);
     setStep("catalog");
     window.scrollTo(0, 0);
@@ -175,18 +212,24 @@ export function MaxApp({
             canShareContact={inMax}
             placing={placing}
             serverError={serverError}
+            paymentsEnabled={paymentsEnabled}
+            supportPhone={supportPhone}
             onBack={() => setStep("catalog")}
             onPlaceOrder={placeOrder}
           />
         )}
-        {step === "done" && order && (
-          <DoneScreen
-            order={order}
-            paymentsEnabled={paymentsEnabled}
-            initData={initData}
-            onHome={goHome}
+        {step === "payment" && payment && (
+          <PaymentScreen
+            payment={payment}
+            supportPhone={supportPhone}
+            onPaid={handlePaid}
+            onBack={() => {
+              setPayment(null);
+              setStep("checkout");
+            }}
           />
         )}
+        {step === "done" && order && <DoneScreen order={order} onHome={goHome} />}
       </div>
     </div>
   );

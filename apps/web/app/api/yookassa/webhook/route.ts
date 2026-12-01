@@ -10,6 +10,8 @@ import { db, orders } from "@aquaflow/database";
 import { eq } from "drizzle-orm";
 import { getPayment } from "@/lib/yookassa";
 import { BOT_API_URL, botApiHeaders } from "@/lib/bot-config";
+import { finalizeMaxAppDraft } from "@/lib/maxapp-finalize";
+import { markDraftFailed } from "@/lib/maxapp-drafts";
 
 // Переслать статус в мост MAX-бота (best-effort, 5 с лимит).
 async function notifyBot(
@@ -96,7 +98,12 @@ export async function POST(request: Request) {
   let payload: {
     type?: string;
     event?: string;
-    object?: { id?: string; status?: string; payment_id?: string };
+    object?: {
+      id?: string;
+      status?: string;
+      payment_id?: string;
+      metadata?: Record<string, string | number>;
+    };
   };
   try {
     payload = await request.json();
@@ -123,11 +130,13 @@ export async function POST(request: Request) {
 
   let target: "paid" | "failed" | null = null;
   let botMeta: { client_id: string; order_ref: string } | null = null;
+  let meta: Record<string, string | number> = {};
   if (process.env.YOOKASSA_MODE === "fake") {
     // В fake-режиме авторитетный источник — уведомление эмулятора (как касса
     // в реальности): перечитывать неоткуда, кроме уведомления.
     const st = payload.object?.status ?? null;
     target = st === "succeeded" ? "paid" : st === "canceled" ? "failed" : null;
+    meta = (payload.object?.metadata ?? {}) as Record<string, string | number>;
   } else {
     // Уведомление не является подтверждением: статус всегда перепроверяем
     // запросом GET /v3/payments/{id} (требование ЮKassa). Ошибка API (404 и
@@ -142,7 +151,7 @@ export async function POST(request: Request) {
     if (!payment) {
       return NextResponse.json({ ok: true, matched: false });
     }
-    const meta = (payment.metadata ?? {}) as Record<string, string | number>;
+    meta = (payment.metadata ?? {}) as Record<string, string | number>;
     if (meta.source === "max_bot") {
       botMeta = {
         client_id: String(meta.client_id ?? ""),
@@ -155,6 +164,35 @@ export async function POST(request: Request) {
         : payment.status === "canceled"
           ? "failed"
           : null;
+  }
+
+  // MAX mini app: the order exists only after payment. meta.draft points at
+  // the in-memory draft created by /api/maxapp/order-draft.
+  if (target && meta.source === "maxapp" && typeof meta.draft === "string" && meta.draft) {
+    const draftToken = meta.draft;
+    if (target === "paid") {
+      try {
+        const result = await finalizeMaxAppDraft(draftToken, objectId);
+        if (!result.ok) {
+          // Не 500: ЮKassa ретраит 24 ч, а заказ не создастся от повтора.
+          console.error("[yookassa] maxapp order failed:", result.error);
+        }
+        return NextResponse.json({
+          ok: true,
+          maxapp: true,
+          created: result.ok,
+          duplicate: result.duplicate ?? false,
+          orderId: result.orderId ?? null,
+        });
+      } catch (err) {
+        console.error("[yookassa] maxapp finalize failed:", err);
+        return NextResponse.json({ ok: true, maxapp: true, created: false });
+      }
+    }
+    if (target === "failed") {
+      markDraftFailed(draftToken);
+      return NextResponse.json({ ok: true, maxapp: true, canceled: true });
+    }
   }
 
   if (target) {

@@ -3,6 +3,7 @@ import Script from "next/script";
 import { getCatalogProducts } from "@/lib/catalog";
 import { isPaymentsEnabled } from "@/lib/settings";
 import { toMaxAppProducts } from "@/lib/maxapp";
+import { OPERATOR } from "@/lib/legal";
 import { MaxApp } from "@/components/maxapp/max-app";
 
 // Prices come from the live bot catalog, so never prerender/cache this page.
@@ -33,7 +34,11 @@ export default async function MaxAppPage() {
   return (
     <>
       <Script src="https://st.max.ru/js/max-web-app.js" strategy="afterInteractive" />
-      <MaxApp products={products} paymentsEnabled={paymentsEnabled} />
+      <MaxApp
+        products={products}
+        paymentsEnabled={paymentsEnabled}
+        supportPhone={OPERATOR.phone}
+      />
     </>
   );
 }
