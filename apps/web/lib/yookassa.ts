@@ -47,6 +47,7 @@ export interface YkPayment {
   id: string;
   status: "pending" | "waiting_for_capture" | "succeeded" | "canceled" | string;
   confirmationUrl: string | null;
+  amountCents?: number;
   metadata?: Record<string, string | number>;
 }
 
@@ -99,12 +100,16 @@ function mapYkPayment(p: unknown): YkPayment {
     id: string;
     status: YkPayment["status"];
     confirmation?: { confirmation_url?: string };
+    amount?: { value?: string };
     metadata?: Record<string, string | number>;
   };
+  const amountCents =
+    obj.amount?.value !== undefined ? Math.round(Number(obj.amount.value) * 100) : undefined;
   return {
     id: obj.id,
     status: obj.status,
     confirmationUrl: obj.confirmation?.confirmation_url ?? null,
+    amountCents: Number.isFinite(amountCents) ? amountCents : undefined,
     metadata: obj.metadata,
   };
 }

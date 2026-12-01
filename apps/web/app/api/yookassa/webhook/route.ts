@@ -11,7 +11,11 @@ import { eq } from "drizzle-orm";
 import { getPayment } from "@/lib/yookassa";
 import { BOT_API_URL, botApiHeaders } from "@/lib/bot-config";
 import { finalizeMaxAppDraft } from "@/lib/maxapp-finalize";
-import { markDraftFailed } from "@/lib/maxapp-drafts";
+import {
+  markDraftFailed,
+  pruneMaxAppDrafts,
+  recordOrphan,
+} from "@/lib/maxapp-drafts";
 
 // Переслать статус в мост MAX-бота (best-effort, 5 с лимит).
 async function notifyBot(
@@ -102,6 +106,7 @@ export async function POST(request: Request) {
       id?: string;
       status?: string;
       payment_id?: string;
+      amount?: { value?: string };
       metadata?: Record<string, string | number>;
     };
   };
@@ -131,6 +136,15 @@ export async function POST(request: Request) {
   let target: "paid" | "failed" | null = null;
   let botMeta: { client_id: string; order_ref: string } | null = null;
   let meta: Record<string, string | number> = {};
+  // Amount for orphan-payment logging (never trusted for business logic).
+  const notifiedAmount = Number(payload.object?.amount?.value);
+  let amountCents = Number.isFinite(notifiedAmount)
+    ? Math.round(notifiedAmount * 100)
+    : undefined;
+  // TTL housekeeping runs with the traffic that matters (payments).
+  await pruneMaxAppDrafts().catch((err) =>
+    console.error("[yookassa] draft prune failed:", err)
+  );
   if (process.env.YOOKASSA_MODE === "fake") {
     // В fake-режиме авторитетный источник — уведомление эмулятора (как касса
     // в реальности): перечитывать неоткуда, кроме уведомления.
@@ -152,6 +166,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, matched: false });
     }
     meta = (payment.metadata ?? {}) as Record<string, string | number>;
+    if (payment.amountCents !== undefined) amountCents = payment.amountCents;
     if (meta.source === "max_bot") {
       botMeta = {
         client_id: String(meta.client_id ?? ""),
@@ -167,13 +182,24 @@ export async function POST(request: Request) {
   }
 
   // MAX mini app: the order exists only after payment. meta.draft points at
-  // the in-memory draft created by /api/maxapp/order-draft.
+  // the PostgreSQL draft created by /api/maxapp/order-draft.
   if (target && meta.source === "maxapp" && typeof meta.draft === "string" && meta.draft) {
     const draftToken = meta.draft;
     if (target === "paid") {
       try {
         const result = await finalizeMaxAppDraft(draftToken, objectId);
-        if (!result.ok) {
+        if (!result.ok && result.orphan) {
+          // The money is taken but the draft is gone (TTL, old deploy,
+          // deletion). Never lose it silently: persist for manual review.
+          console.error(
+            `[yookassa] orphan-payment payment_id=${objectId} amount_cents=${amountCents ?? "?"}`
+          );
+          await recordOrphan({
+            paymentId: objectId,
+            amountCents,
+            payload: { event: payload.event, metadata: meta },
+          }).catch((err) => console.error("[yookassa] orphan record failed:", err));
+        } else if (!result.ok) {
           // Не 500: ЮKassa ретраит 24 ч, а заказ не создастся от повтора.
           console.error("[yookassa] maxapp order failed:", result.error);
         }
@@ -190,7 +216,7 @@ export async function POST(request: Request) {
       }
     }
     if (target === "failed") {
-      markDraftFailed(draftToken);
+      await markDraftFailed(draftToken);
       return NextResponse.json({ ok: true, maxapp: true, canceled: true });
     }
   }

@@ -37,7 +37,7 @@ export default async function FakeCashierPage({
 
   // Mini-app flow: the order does not exist yet — the payment belongs to an
   // in-memory draft and is created only after the notification is processed.
-  const draft = findDraftByPaymentId(paymentId);
+  const draft = await findDraftByPaymentId(paymentId);
   if (!draft) notFound();
   return (
     <FakeCheckout

@@ -144,7 +144,7 @@ export async function POST(request: Request) {
   }
 
   const amountCents = lines.reduce((sum, line) => sum + line.priceCents * line.quantity, 0);
-  const draft = createDraft({
+  const draft = await createDraft({
     source,
     clientId,
     name,
@@ -175,13 +175,13 @@ export async function POST(request: Request) {
       extraMetadata: { source: "maxapp", draft: draft.token },
     });
     if (!payment.confirmationUrl) {
-      deleteDraft(draft.token);
+      await deleteDraft(draft.token);
       return NextResponse.json(
         { ok: false, message: "Платёжная платформа не вернула ссылку на оплату. Попробуйте позже." },
         { status: 502 }
       );
     }
-    updateDraftPayment(draft.token, payment.id, payment.confirmationUrl);
+    await updateDraftPayment(draft.token, payment.id, payment.confirmationUrl);
     return NextResponse.json({
       ok: true,
       draftToken: draft.token,
@@ -195,7 +195,7 @@ export async function POST(request: Request) {
       })),
     });
   } catch (err) {
-    deleteDraft(draft.token);
+    await deleteDraft(draft.token).catch(() => undefined);
     console.error("[maxapp/order-draft] createPayment failed:", err);
     return NextResponse.json(
       { ok: false, message: "Не удалось открыть оплату. Попробуйте позже." },

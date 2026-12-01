@@ -29,7 +29,7 @@ function initDataValid(initData: string): boolean {
 }
 
 async function startDraftPayment(draftToken: string) {
-  const completed = getCompleted(draftToken);
+  const completed = await getCompleted(draftToken);
   if (completed) {
     return {
       ok: true as const,
@@ -38,7 +38,7 @@ async function startDraftPayment(draftToken: string) {
       amountCents: completed.amountCents,
     };
   }
-  const draft = getDraft(draftToken);
+  const draft = await getDraft(draftToken);
   if (!draft) {
     return { ok: false as const, status: 404, message: "Заказ не найден или истёк срок оформления" };
   }
@@ -76,7 +76,7 @@ async function startDraftPayment(draftToken: string) {
   if (!payment.confirmationUrl) {
     return { ok: false as const, status: 502, message: "Платёжная платформа не вернула ссылку на оплату" };
   }
-  updateDraftPayment(draftToken, payment.id, payment.confirmationUrl);
+  await updateDraftPayment(draftToken, payment.id, payment.confirmationUrl);
   return {
     ok: true as const,
     paid: false,
@@ -160,7 +160,7 @@ export async function GET(request: Request) {
     if (!DRAFT_RE.test(draftToken)) {
       return NextResponse.json({ ok: false, message: "Заказ не найден" }, { status: 400 });
     }
-    const completed = getCompleted(draftToken);
+    const completed = await getCompleted(draftToken);
     if (completed) {
       return NextResponse.json({
         ok: true,
@@ -172,7 +172,7 @@ export async function GET(request: Request) {
         items: completed.items,
       });
     }
-    const draft = getDraft(draftToken);
+    const draft = await getDraft(draftToken);
     if (!draft) {
       return NextResponse.json(
         { ok: false, message: "Заказ не найден или истёк срок оформления" },

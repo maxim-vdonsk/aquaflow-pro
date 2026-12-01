@@ -3,34 +3,42 @@
 // metadata {source: "maxapp", draft}. The order goes through the regular
 // createOrder() action, so it still reaches the bot bridge (managers, Sheets)
 // and the site database exactly once.
+//
+// Drafts live in PostgreSQL (lib/maxapp-drafts.ts). `claimDraft()` is an atomic
+// conditional UPDATE, so repeated/concurrent webhooks finalize at most once:
+// the losers see status='paid' + order_id and return `duplicate`.
 
 import { db, orders } from "@aquaflow/database";
 import { eq } from "drizzle-orm";
 import { createOrder } from "@/app/actions/order";
-import { completeDraft, getCompleted, getDraft } from "@/lib/maxapp-drafts";
+import {
+  claimDraft,
+  finishDraft,
+  releaseDraft,
+  type MaxAppDraft,
+} from "@/lib/maxapp-drafts";
 
 export interface FinalizeResult {
   ok: boolean;
   duplicate?: boolean;
+  orphan?: boolean;
   orderId?: string;
   error?: string;
 }
 
-export async function finalizeMaxAppDraft(
-  token: string,
+// Same-process guard against two webhook handlers finalizing a crashed draft
+// at the same time (single web container; the DB claim covers restarts).
+const globalInflight = globalThis as typeof globalThis & {
+  __maxappFinalizeInflight?: Set<string>;
+};
+const inflight =
+  globalInflight.__maxappFinalizeInflight ??
+  (globalInflight.__maxappFinalizeInflight = new Set<string>());
+
+async function createOrderFromDraft(
+  draft: MaxAppDraft,
   paymentId: string
 ): Promise<FinalizeResult> {
-  const existing = getCompleted(token);
-  if (existing) {
-    // Repeated webhook for the same draft: never create a second order.
-    return { ok: true, duplicate: true, orderId: existing.orderId };
-  }
-
-  const draft = getDraft(token);
-  if (!draft) {
-    return { ok: false, error: "draft not found or expired" };
-  }
-
   const sourceNote =
     draft.source === "max"
       ? "Источник: мини-приложение MAX (оплата онлайн)"
@@ -70,17 +78,38 @@ export async function finalizeMaxAppDraft(
     }
   }
 
-  completeDraft(token, {
-    orderId: result.orderId,
-    amountCents: draft.amountCents,
-    scheduledAt: draft.scheduledAt,
-    items: draft.lines.map((line) => ({
-      name: line.name,
-      quantity: line.quantity,
-      priceRub: Math.round(line.priceCents / 100),
-    })),
-    completedAt: Date.now(),
-  });
-
   return { ok: true, orderId: result.orderId };
+}
+
+export async function finalizeMaxAppDraft(
+  token: string,
+  paymentId: string
+): Promise<FinalizeResult> {
+  // Atomic claim: only the first webhook for this draft proceeds.
+  const claim = await claimDraft(token);
+  if (claim.state === "missing") {
+    // Money may already be taken — the webhook persists this as an orphan.
+    return { ok: false, orphan: true, error: "draft not found or expired" };
+  }
+  if (claim.state === "done") {
+    return { ok: true, duplicate: true, orderId: claim.orderId };
+  }
+  if (claim.state === "retry" && inflight.has(token)) {
+    // Another request is finalizing the same crashed draft right now.
+    return { ok: true, duplicate: true };
+  }
+
+  inflight.add(token);
+  try {
+    const result = await createOrderFromDraft(claim.draft, paymentId);
+    if (!result.ok) {
+      // Only a fresh claim can be released; a retry already sits in 'paid'.
+      if (claim.state === "claimed") await releaseDraft(token);
+      return result;
+    }
+    await finishDraft(token, result.orderId!);
+    return result;
+  } finally {
+    inflight.delete(token);
+  }
 }
