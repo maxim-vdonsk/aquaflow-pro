@@ -10,6 +10,15 @@ export const auth = betterAuth({
   }),
   baseURL: process.env.BETTER_AUTH_URL,
   secret: process.env.BETTER_AUTH_SECRET,
+  advanced: {
+    // п.14: сессионные куки — только по HTTPS в проде. Better Auth по
+    // умолчанию смотрит на протокол baseURL; прод-BETTER_AUTH_URL когда-то
+    // был http://IP, из-за чего кука шла без Secure и без __Secure- префикса.
+    useSecureCookies:
+      (process.env.BETTER_AUTH_URL ?? "").startsWith("https://") ||
+      (process.env.NODE_ENV === "production" &&
+        !/localhost|127\.0\.0\.1/.test(process.env.BETTER_AUTH_URL ?? "")),
+  },
   trustedOrigins: async (request: any) => {
     const origin = request?.headers?.get?.("origin") || "";
     const extra = (process.env.AUTH_EXTRA_ORIGINS || "")
