@@ -153,10 +153,10 @@ export function MaxApp({
 
   return (
     <div
-      className="min-h-dvh w-full bg-[#F2F7FD] text-[#0B1B33]"
+      className="fixed inset-0 flex flex-col overflow-hidden bg-[#F2F7FD] text-[#0B1B33]"
       style={{ fontFamily: "var(--font-heading), system-ui, sans-serif" }}
     >
-      <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col">
+      <div className="flex h-full w-full flex-col overflow-hidden">
         {step === "catalog" && (
           <CatalogScreen
             products={products}

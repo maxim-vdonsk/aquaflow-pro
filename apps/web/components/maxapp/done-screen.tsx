@@ -105,7 +105,7 @@ export function DoneScreen({
   };
 
   return (
-    <main className="flex-1 px-4 pb-8 pt-6">
+    <main className="flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-6">
       <div className="rounded-[20px] bg-white p-5 text-center shadow-[0_6px_24px_rgba(10,38,70,0.08)]">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#E7F6EE]">
           <CheckCircle2 className="h-8 w-8 text-[#0E9F6E]" />

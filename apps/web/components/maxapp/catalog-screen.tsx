@@ -20,7 +20,7 @@ export function CatalogScreen({
 }) {
   return (
     <>
-      <header className="bg-[#0068D0] px-5 pb-5 pt-5 text-white">
+      <header className="shrink-0 bg-[#0068D0] px-5 pb-5 pt-5 text-white">
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -39,7 +39,7 @@ export function CatalogScreen({
         </p>
       </header>
 
-      <main className="flex-1 px-4 pb-36 pt-4">
+      <main className="flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-4">
         <h1 className="mb-3 text-sm font-bold text-[#0B1B33]">Вода в бутылях 19 л</h1>
 
         {products.length === 0 ? (
@@ -119,7 +119,7 @@ export function CatalogScreen({
         </p>
       </main>
 
-      <div className="fixed bottom-0 left-1/2 z-20 w-full max-w-[520px] -translate-x-1/2 border-t border-[#DCE7F4] bg-white px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-6px_20px_rgba(10,38,70,0.08)]">
+      <div className="shrink-0 border-t border-[#DCE7F4] bg-white px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-6px_20px_rgba(10,38,70,0.08)]">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-xs text-[#5E6B7D]">

@@ -123,7 +123,7 @@ export function CheckoutScreen({
 
   return (
     <>
-      <header className="sticky top-0 z-10 flex items-center gap-2 bg-[#0068D0] px-3 py-3 text-white">
+      <header className="shrink-0 flex items-center gap-2 bg-[#0068D0] px-3 py-3 text-white">
         <button
           type="button"
           onClick={onBack}
@@ -135,7 +135,7 @@ export function CheckoutScreen({
         <h1 className="text-base font-bold">Оформление заказа</h1>
       </header>
 
-      <form onSubmit={submit} className="flex-1 px-4 pb-8 pt-4" noValidate>
+      <form onSubmit={submit} className="flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-4" noValidate>
         <div className="rounded-[20px] bg-white p-4 shadow-[0_6px_24px_rgba(10,38,70,0.08)]">
           <h2 className="text-sm font-bold text-[#0B1B33]">Получатель</h2>
           <label className="mt-3 block text-xs font-semibold text-[#5E6B7D]" htmlFor="ma-name">
