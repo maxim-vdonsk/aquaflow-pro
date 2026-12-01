@@ -28,7 +28,13 @@ interface CartLine {
   quantity: number;
 }
 
-export async function createOrder(formData: FormData) {
+// `options.clientId` lets the MAX mini app pass the validated MAX user id as
+// the bot client_id (the site itself keeps resolving it from the session or
+// the phone). Omitted → behaviour is unchanged for every existing caller.
+export async function createOrder(
+  formData: FormData,
+  options?: { clientId?: number }
+) {
   const name = String(formData.get("name") ?? "");
   const phone = String(formData.get("phone") ?? "");
   const address = String(formData.get("address") ?? "");
@@ -102,9 +108,9 @@ export async function createOrder(formData: FormData) {
 
   const session = await auth.api.getSession({ headers: await headers() });
   const sessionClientId = session?.user?.clientId;
-  const clientId = sessionClientId
-    ? Number(sessionClientId)
-    : phoneToSyntheticClientId(phone);
+  const clientId =
+    options?.clientId ??
+    (sessionClientId ? Number(sessionClientId) : phoneToSyntheticClientId(phone));
 
   // 1. Forward to the bot FIRST — the bot validates the delivery zone (Yandex
   //    geocoder), persists the order in its DB, notifies managers and writes
