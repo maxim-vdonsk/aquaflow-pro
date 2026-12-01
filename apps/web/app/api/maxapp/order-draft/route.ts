@@ -11,6 +11,7 @@ import { isPaymentsEnabled } from "@/lib/settings";
 import { validateMaxInitData } from "@/lib/max-init-data";
 import { isDeliveryDateAllowed } from "@/lib/maxapp-dates";
 import { createDraft, deleteDraft, updateDraftPayment, type DraftLine } from "@/lib/maxapp-drafts";
+import { firstIssueMessage, orderDraftSchema } from "@/lib/validation";
 import { OPERATOR } from "@/lib/legal";
 
 export const runtime = "nodejs";
@@ -70,33 +71,33 @@ export async function POST(request: Request) {
     if (check.userId !== null) clientId = check.userId;
   }
 
-  const name = asString(body.name).trim();
-  const phone = asString(body.phone).trim();
-  const address = asString(body.address).trim();
-  const apartment = asString(body.apartment).trim();
-  const floor = asString(body.floor).trim();
-  const scheduledAt = asString(body.scheduledAt).trim();
-  const comment = asString(body.comment).trim();
-  const consent = body.consent === true || body.consent === "1";
+  const parsed = orderDraftSchema.safeParse(body);
+  if (!parsed.success) {
+    const quantityIssue = parsed.error.issues.find((issue) => issue.path[1] === "quantity");
+    const message = quantityIssue
+      ? "Проверьте количество товаров"
+      : firstIssueMessage(parsed.error, {
+          consent: "Отметьте согласие на обработку персональных данных",
+          name: "Укажите имя",
+          phone: "Введите корректный телефон",
+          address: "Укажите адрес: город, улица, дом",
+          scheduledAt:
+            "Выбранная дата доставки недоступна. Пожалуйста, выберите другую дату.",
+          items: "Добавьте хотя бы один товар",
+        });
+    return NextResponse.json({ ok: false, message }, { status: 400 });
+  }
 
-  if (!consent) {
-    return NextResponse.json(
-      { ok: false, message: "Отметьте согласие на обработку персональных данных" },
-      { status: 400 }
-    );
-  }
-  if (name.length < 2) {
-    return NextResponse.json({ ok: false, message: "Укажите имя" }, { status: 400 });
-  }
-  if (!/^\+?[\d\s()-]{10,}$/.test(phone)) {
-    return NextResponse.json({ ok: false, message: "Введите корректный телефон" }, { status: 400 });
-  }
-  if (address.length < 5) {
-    return NextResponse.json(
-      { ok: false, message: "Укажите адрес: город, улица, дом" },
-      { status: 400 }
-    );
-  }
+  const data = parsed.data;
+  const name = data.name;
+  const phone = data.phone;
+  const address = data.address;
+  const apartment = data.apartment ?? "";
+  const floor = data.floor ?? "";
+  const scheduledAt = data.scheduledAt;
+  const comment = data.comment ?? "";
+  const consent = true; // schema rejects a missing/false consent
+
   if (!isDeliveryDateAllowed(scheduledAt)) {
     return NextResponse.json(
       {
@@ -107,19 +108,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const rawItems = Array.isArray(body.items) ? body.items.slice(0, 20) : [];
-  const cartLines = rawItems.map((item) => {
-    const record = item as { productId?: unknown; quantity?: unknown };
-    return { productId: asString(record.productId), quantity: Number(record.quantity) };
-  });
-  if (cartLines.length === 0) {
-    return NextResponse.json({ ok: false, message: "Добавьте хотя бы один товар" }, { status: 400 });
-  }
-  for (const line of cartLines) {
-    if (!line.productId || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 50) {
-      return NextResponse.json({ ok: false, message: "Проверьте количество товаров" }, { status: 400 });
-    }
-  }
+  const cartLines = data.items.map((line) => ({
+    productId: line.productId,
+    quantity: line.quantity,
+  }));
 
   if (!(await isPaymentsEnabled().catch(() => false))) {
     return NextResponse.json({ ok: false, message: unavailableMessage() }, { status: 409 });

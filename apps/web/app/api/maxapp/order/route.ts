@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import { createOrder } from "@/app/actions/order";
 import { validateMaxInitData } from "@/lib/max-init-data";
 import { isDeliveryDateAllowed } from "@/lib/maxapp-dates";
+import { firstIssueMessage, orderSchema } from "@/lib/validation";
 
 export const runtime = "nodejs";
 
@@ -60,16 +61,30 @@ export async function POST(request: Request) {
     if (check.userId !== null) clientId = check.userId;
   }
 
-  const items = Array.isArray(body.items) ? body.items.slice(0, 20) : [];
-  const cartLines = items.map((item) => {
-    const record = item as { productId?: unknown; quantity?: unknown };
-    return {
-      productId: asString(record.productId),
-      quantity: Number(record.quantity),
-    };
-  });
+  const parsed = orderSchema.safeParse(body);
+  if (!parsed.success) {
+    const quantityIssue = parsed.error.issues.find((issue) => issue.path[1] === "quantity");
+    const message = quantityIssue
+      ? "Проверьте количество товаров"
+      : firstIssueMessage(parsed.error, {
+          consent: "Отметьте согласие на обработку персональных данных",
+          name: "Укажите имя",
+          phone: "Введите корректный телефон",
+          address: "Укажите адрес: город, улица, дом",
+          scheduledAt:
+            "Выбранная дата доставки недоступна. Пожалуйста, выберите другую дату.",
+          items: "Добавьте хотя бы один товар",
+        });
+    return NextResponse.json({ ok: false, message }, { status: 400 });
+  }
 
-  const scheduledAt = asString(body.scheduledAt).trim();
+  const data = parsed.data;
+  const cartLines = data.items.map((line) => ({
+    productId: line.productId,
+    quantity: line.quantity,
+  }));
+
+  const scheduledAt = data.scheduledAt;
   if (!isDeliveryDateAllowed(scheduledAt)) {
     return NextResponse.json(
       {
@@ -80,23 +95,23 @@ export async function POST(request: Request) {
     );
   }
 
-  const comment = asString(body.comment).trim();
+  const comment = data.comment ?? "";
   const sourceNote =
     source === "max"
       ? "Источник: мини-приложение MAX"
       : "Источник: мини-приложение MAX (браузер)";
 
   const formData = new FormData();
-  formData.set("name", asString(body.name));
-  formData.set("phone", asString(body.phone));
-  formData.set("address", asString(body.address));
-  const apartment = asString(body.apartment);
-  const floor = asString(body.floor);
+  formData.set("name", data.name);
+  formData.set("phone", data.phone);
+  formData.set("address", data.address);
+  const apartment = data.apartment ?? "";
+  const floor = data.floor ?? "";
   if (apartment) formData.set("apartment", apartment);
   if (floor) formData.set("floor", floor);
   formData.set("scheduledAt", scheduledAt);
   formData.set("comment", [comment, sourceNote].filter(Boolean).join("\n"));
-  formData.set("consent", body.consent === true || body.consent === "1" ? "1" : "0");
+  formData.set("consent", "1"); // orderSchema already required consent
   formData.set("items", JSON.stringify(cartLines));
 
   try {

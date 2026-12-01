@@ -12,7 +12,7 @@
   "dependencies": {
     "@aquaflow/database": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.0.0",
-    "drizzle-orm": "^0.36.0",
+    "drizzle-orm": "^0.45.4",
     "pg": "^8.12.0",
     "zod": "^3.23.8"
   },

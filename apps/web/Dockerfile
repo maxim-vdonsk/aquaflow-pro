@@ -49,6 +49,7 @@ RUN cp -r apps/web/public apps/web/.next/standalone/apps/web/public
 
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
+ENV NODE_ENV=production
 EXPOSE 3000
 
 CMD ["node", "apps/web/.next/standalone/apps/web/server.js"]

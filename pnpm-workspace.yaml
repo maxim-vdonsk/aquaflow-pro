@@ -6,3 +6,21 @@ allowBuilds:
   esbuild: true
   sharp: true
   unrs-resolver: true
+
+# п.18: patch-версии транзитивных зависимостей с известными уязвимостями.
+# pnpm 11 читает overrides отсюда (pnpm.overrides в package.json игнорируется).
+overrides:
+  postcss: ^8.5.23
+  nanoid: ^3.3.18
+  js-yaml: ^4.3.2
+  browserslist: ^4.28.7
+  source-map-js: ^1.2.2
+  fast-uri: ^3.1.7
+  sharp: ^0.35.6
+  cross-spawn: ^7.1.0
+  proxy-addr: ^2.0.8
+  ip-address: ^10.3.1
+  brace-expansion@1: 1.1.21
+  brace-expansion@2: 2.1.7
+  brace-expansion@5: 5.0.12
+  serialize-javascript: ^7.0.3

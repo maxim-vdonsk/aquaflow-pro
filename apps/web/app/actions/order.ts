@@ -11,6 +11,7 @@ import {
 } from "@/lib/bot-api";
 import { getCatalogProducts } from "@/lib/catalog";
 import { products as staticProducts } from "@/lib/data";
+import { firstIssueMessage, orderFormSchema } from "@/lib/validation";
 
 function phoneToSyntheticClientId(phone: string): number {
   // Stable negative hash of the phone number. Negative values avoid collisions
@@ -62,6 +63,34 @@ export async function createOrder(
     if (productId && quantity > 0) {
       cartLines = [{ productId, quantity }];
     }
+  }
+
+  // --- server-side validation (zod, п.06) ---
+  const parsed = orderFormSchema.safeParse({
+    name,
+    phone,
+    address,
+    apartment,
+    floor,
+    scheduledAt,
+    comment,
+    consent,
+  });
+  if (!parsed.success) {
+    return {
+      success: false,
+      message: firstIssueMessage(parsed.error, {
+        consent:
+          "Необходимо дать согласие на обработку персональных данных (отметьте чекбокс под формой)",
+        name: "Укажите имя",
+        phone: "Введите корректный телефон",
+        address: "Укажите адрес доставки",
+        scheduledAt: "Выберите дату доставки",
+        comment: "Комментарий слишком длинный",
+        apartment: "Слишком длинный номер квартиры",
+        floor: "Слишком длинный номер этажа",
+      }),
+    };
   }
 
   // --- basic validation ---

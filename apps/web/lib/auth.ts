@@ -40,7 +40,11 @@ export const auth = betterAuth({
         required: false,
         input: false,
         returned: true,
-        fieldName: "client_id",
+        // No `fieldName` here on purpose: Better Auth 1.7 validates
+        // additionalFields against the Drizzle *property* names
+        // (clientId); the DB column name (client_id) still comes from the
+        // drizzle schema. With fieldName set, startup auth calls fail with
+        // "Drizzle schema mismatch: missing user.client_id".
       },
     },
   },
@@ -57,7 +61,9 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     autoSignIn: true,
-    minPasswordLength: 6,
+    // п.01: минимум 8 символов (было 6). Better Auth хэширует scrypt по
+    // умолчанию (см. account.password в БД: префикс "scrypt:").
+    minPasswordLength: 8,
     requireEmailVerification: false,
   },
   socialProviders: {
