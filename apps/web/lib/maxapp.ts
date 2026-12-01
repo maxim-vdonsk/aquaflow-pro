@@ -18,6 +18,9 @@ const PHOTO_RULES: ReadonlyArray<{ match: string; src: string }> = [
   { match: "баланс", src: "/products/balance.jpg" },
   { match: "джентау", src: "/products/bottle-blue.jpg" },
   { match: "тара", src: "/products/bottle-blue.jpg" },
+  // Static fallback names used when the bot is unreachable.
+  { match: "вода питьевая", src: "/products/hrustalny-dozhd.jpg" },
+  { match: "premium", src: "/products/balance.jpg" },
 ];
 
 export const DEFAULT_PRODUCT_PHOTO = "/products/trio.jpg";
@@ -46,12 +49,14 @@ export function toMaxAppProducts(
     name: string;
     price: number;
     category: string;
+    // Bot's own name (with the price glued on) — preferred for display.
+    botName?: string;
   }>
 ): MaxAppProduct[] {
   return products
     .filter((product) => product.category === "water")
     .map((product) => {
-      const name = cleanProductName(product.name);
+      const name = cleanProductName(product.botName ?? product.name);
       return {
         id: product.id,
         name,

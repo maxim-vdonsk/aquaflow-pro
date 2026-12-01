@@ -11,6 +11,9 @@ export interface MappedProduct {
   category: "water" | "cooler" | "pump" | "accessory";
   inStock: boolean;
   water_type?: string;
+  // Original bot name (may include the price, e.g. "Баланс-380₽"). The mini
+  // app shows it cleaned; the site keeps using `name` as before.
+  botName?: string;
 }
 
 const botToSite: Record<string, string> = {
@@ -36,6 +39,7 @@ export function mapBotWaterToProducts(botWater: BotWaterItem[]): MappedProduct[]
       category: "water",
       inStock: true,
       water_type: bw.water_type,
+      botName: bw.name,
     });
   }
 
