@@ -19,6 +19,10 @@ export function LoginForm({}: LoginFormProps) {
   const [phone, setPhone] = React.useState("");
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(false);
+  // Второй шаг входа: включённая 2FA (TOTP). Better Auth sign-in вместо
+  // сессии вернёт twoFactorRedirect — тогда показываем ввод кода.
+  const [step, setStep] = React.useState<"credentials" | "twofactor">("credentials");
+  const [code, setCode] = React.useState("");
   // Отдельное согласие на обработку ПД при регистрации (ст. 9 152-ФЗ).
   const [consent, setConsent] = React.useState(false);
 
@@ -35,6 +39,11 @@ export function LoginForm({}: LoginFormProps) {
       if (mode === "signin") {
         const res = await authClient.signIn.email({ email, password });
         if (res.error) throw new Error(res.error.message || "Ошибка входа");
+        if ((res.data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+          setStep("twofactor");
+          setCode("");
+          return;
+        }
       } else {
         const res = await authClient.signUp.email({ email, password, name });
         if (res.error) throw new Error(res.error.message || "Ошибка регистрации");
@@ -52,13 +61,89 @@ export function LoginForm({}: LoginFormProps) {
     }
   };
 
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const value = code.trim();
+    if (!value) {
+      setError("Введите код");
+      return;
+    }
+    setLoading(true);
+    try {
+      // 6 цифр — TOTP из приложения, иначе — резервный код.
+      const res = /^\d{6}$/.test(value)
+        ? await authClient.twoFactor.verifyTotp({ code: value })
+        : await authClient.twoFactor.verifyBackupCode({ code: value });
+      if (res.error) {
+        const msg = res.error.message || "";
+        throw new Error(
+          /lock/i.test(msg)
+            ? "Слишком много попыток. Аккаунт временно заблокирован — повторите через 15 минут."
+            : "Неверный код. Проверьте время на телефоне и попробуйте ещё раз."
+        );
+      }
+      window.location.href = "/account";
+    } catch (err: any) {
+      setError(err.message || "Не удалось проверить код");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="flex min-h-[70vh] items-center justify-center py-16">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <CardTitle>{mode === "signin" ? "Вход" : "Регистрация"}</CardTitle>
+          <CardTitle>
+            {step === "twofactor"
+              ? "Подтверждение входа (2FA)"
+              : mode === "signin"
+                ? "Вход"
+                : "Регистрация"}
+          </CardTitle>
         </CardHeader>
         <CardContent>
+          {step === "twofactor" ? (
+            <form onSubmit={handleVerify} className="space-y-4">
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                Введите 6-значный код из приложения-аутентификатора
+                (Google Authenticator / Aegis) или один из резервных кодов.
+              </p>
+              <div className="space-y-2">
+                <label htmlFor="twofactor-code" className="text-sm font-medium">Код подтверждения</label>
+                <Input
+                  id="twofactor-code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="123456"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  required
+                />
+              </div>
+
+              {error && (
+                <p className="rounded-[var(--radius-sm)] bg-[var(--color-destructive)]/10 p-3 text-sm text-[var(--color-destructive)]">{error}</p>
+              )}
+
+              <Button type="submit" className="w-full" disabled={loading}>
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Подтвердить
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("credentials");
+                  setError("");
+                  setCode("");
+                }}
+                className="w-full text-center text-sm text-[var(--color-muted-foreground)] hover:underline"
+              >
+                Назад
+              </button>
+            </form>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "signup" && (
               <div className="space-y-2">
@@ -123,17 +208,20 @@ export function LoginForm({}: LoginFormProps) {
               {mode === "signin" ? "Войти" : "Создать аккаунт"}
             </Button>
           </form>
+          )}
 
-          <p className="mt-6 text-center text-sm text-[var(--color-muted-foreground)]">
-            {mode === "signin" ? "Нет аккаунта? " : "Уже есть аккаунт? "}
-            <button
-              type="button"
-              onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
-              className="font-medium text-[var(--color-primary)] hover:underline"
-            >
-              {mode === "signin" ? "Зарегистрироваться" : "Войти"}
-            </button>
-          </p>
+          {step === "credentials" && (
+            <p className="mt-6 text-center text-sm text-[var(--color-muted-foreground)]">
+              {mode === "signin" ? "Нет аккаунта? " : "Уже есть аккаунт? "}
+              <button
+                type="button"
+                onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
+                className="font-medium text-[var(--color-primary)] hover:underline"
+              >
+                {mode === "signin" ? "Зарегистрироваться" : "Войти"}
+              </button>
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

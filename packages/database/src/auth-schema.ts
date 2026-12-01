@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, boolean, integer, index } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -10,6 +10,8 @@ export const user = pgTable("user", {
   phone: text("phone"),
   clientId: text("client_id").unique(),
   role: text("role").default("customer").notNull(),
+  // Better Auth twoFactor plugin: true after the TOTP secret is confirmed.
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()
@@ -58,6 +60,29 @@ export const account = pgTable(
       .notNull(),
   },
   (table) => [index("account_userId_idx").on(table.userId)],
+);
+
+// Better Auth twoFactor plugin storage (table name matches
+// twoFactorTable: "twoFactor" → drizzle property name mapping).
+export const twoFactor = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    // Encrypted by Better Auth (symmetric encryption with the auth secret).
+    secret: text("secret").notNull(),
+    // JSON of encrypted backup-code hashes.
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: timestamp("locked_until"),
+  },
+  (table) => [
+    index("two_factor_userId_idx").on(table.userId),
+    index("two_factor_secret_idx").on(table.secret),
+  ],
 );
 
 export const verification = pgTable(

@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { db, user } from "@aquaflow/database";
 import { eq, sql } from "drizzle-orm";
-import { auth } from "@/lib/auth";
+import { auth, adminTwoFactorEnforced } from "@/lib/auth";
 
 export interface ActionResult {
   ok: boolean;
@@ -13,8 +13,17 @@ export interface ActionResult {
 
 async function assertAdmin() {
   const session = await auth.api.getSession({ headers: await headers() });
-  const role = (session?.user as { role?: string } | undefined)?.role;
-  if (role !== "admin") throw new Error("FORBIDDEN");
+  const u = session?.user as { role?: string; id?: string } | undefined;
+  if (u?.role !== "admin") throw new Error("FORBIDDEN");
+  // 2FA enforcement: без включённой 2FA админ не управляет ролями.
+  if (adminTwoFactorEnforced && u.id) {
+    const rows = await db
+      .select({ twoFactorEnabled: user.twoFactorEnabled })
+      .from(user)
+      .where(eq(user.id, u.id))
+      .limit(1);
+    if (!rows[0]?.twoFactorEnabled) throw new Error("FORBIDDEN_2FA");
+  }
   return true;
 }
 

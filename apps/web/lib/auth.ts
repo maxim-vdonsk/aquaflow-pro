@@ -1,11 +1,20 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { db, user, session, account, verification } from "@aquaflow/database";
+import { twoFactor } from "better-auth/plugins";
+import { db, user, session, account, verification, twoFactor as twoFactorTable } from "@aquaflow/database";
+
+/**
+ * Аварийный выключатель 2FA (brief v4). `ADMIN_2FA_ENFORCE=0` полностью
+ * отключает и принуждение для админов, и второй шаг при входе — защита от
+ * блокировки админки при потере телефона. Плагин в этом режиме не
+ * регистрируется, поэтому /two-factor/* отвечает 404, а вход идёт одним шагом.
+ */
+export const adminTwoFactorEnforced = process.env.ADMIN_2FA_ENFORCE !== "0";
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "pg",
-    schema: { user, session, account, verification },
+    schema: { user, session, account, verification, twoFactor: twoFactorTable },
     usePlural: false,
   }),
   baseURL: process.env.BETTER_AUTH_URL,
@@ -78,6 +87,9 @@ export const auth = betterAuth({
   socialProviders: {
     // Configure OAuth providers (Google/Yandex/etc.) here using env credentials.
   },
+  plugins: adminTwoFactorEnforced
+    ? [twoFactor({ issuer: "ОбуховЪ", twoFactorTable: "twoFactor" })]
+    : [],
 });
 
 export type Session = typeof auth.$Infer.Session;

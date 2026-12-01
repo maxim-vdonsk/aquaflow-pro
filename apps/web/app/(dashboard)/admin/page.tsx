@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { auth } from "@/lib/auth";
+import { auth, adminTwoFactorEnforced } from "@/lib/auth";
 import { db, orders, orderItems, user } from "@aquaflow/database";
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import { getCatalogProducts } from "@/lib/catalog";
@@ -32,6 +32,19 @@ export default async function AdminPage({
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   if (userRole !== "admin" && userRole !== "operator") {
     redirect("/account");
+  }
+
+  // 2FA enforcement (brief v4): admin без включённой 2FA видит только экран
+  // включения. ADMIN_2FA_ENFORCE=0 — аварийный выключатель, проверка снимается.
+  if (userRole === "admin" && adminTwoFactorEnforced) {
+    const tfRows = await db
+      .select({ twoFactorEnabled: user.twoFactorEnabled })
+      .from(user)
+      .where(eq(user.id, session!.user.id))
+      .limit(1);
+    if (!tfRows[0]?.twoFactorEnabled) {
+      redirect("/account/security?required=1");
+    }
   }
 
   const { tab } = await searchParams;

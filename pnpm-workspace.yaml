@@ -24,3 +24,9 @@ overrides:
   brace-expansion@2: 2.1.7
   brace-expansion@5: 5.0.12
   serialize-javascript: ^7.0.3
+  # v4 audit: GHSA-mrhx-c7xc-m3w5 (zod memory exhaustion) закрыт в >=4.6.6.
+  # MCP SDK 1.32 принимает zod ^3.25 || ^4.0, поэтому единая 4.x безопасна.
+  zod: ^4.6.7
+  # v4 audit: GHSA-67mh-4wv8-2f99 (esbuild dev server) закрыт в >=0.24.3.
+  # esbuild приходит только через drizzle-kit (dev), в прод-образ не попадает.
+  esbuild: ^0.25.0

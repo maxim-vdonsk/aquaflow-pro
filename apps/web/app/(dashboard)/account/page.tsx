@@ -177,6 +177,24 @@ export default async function AccountPage() {
       <Card className="mb-8">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
+            <ShieldCheck className="h-5 w-5 text-[var(--color-primary)]" />
+            Безопасность
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="text-sm text-[var(--color-muted-foreground)]">
+            Двухфакторная аутентификация (2FA): вход по коду из
+            приложения-аутентификатора и резервным кодам.
+          </div>
+          <Button asChild variant="outline" className="shrink-0">
+            <Link href="/account/security">Настроить 2FA</Link>
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
             <Mail className="h-5 w-5 text-[var(--color-primary)]" />
             Контакты
           </CardTitle>
