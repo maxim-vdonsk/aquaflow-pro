@@ -31,7 +31,6 @@ export function CatalogScreen({
             height={48}
           />
           <div className="min-w-0">
-            <p className="text-base font-bold leading-tight">ОбуховЪ</p>
             <p className="text-xs leading-tight text-white/80">Сервис доставки воды</p>
           </div>
         </div>
